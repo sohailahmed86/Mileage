@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4fd1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<script src="config.js"></script>
+<script defer src="vendor/jspdf.umd.min.js"></script>
+<meta name="apple-mobile-web-app-title" content="Mileage">
+<title>Mileage Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, quick work tool for the driver's seat; big targets, no fuss.
+   IDEA: the car's instrument cluster: an odometer that rolls, a GO/STOP ignition button.
+   PICTURE: the rolling odometer of this month's business miles, with the ignition button under it.
+   COLOUR and TYPE: highway-sign blue field, signal green for GO, red for STOP; Barlow / Barlow Condensed (road-sign lettering).
+   LAYOUT: one phone column (max 560px), sticky header, bottom tab bar, bottom sheets for forms. */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef0f4,#0d1016);--card:light-dark(#ffffff,#171b23);--ink:light-dark(#121722,#eef1f7);--mute:light-dark(#5d6677,#9aa4b6);
+--line:light-dark(#dde1e8,#272d39);--blue:light-dark(#1f4fd1,#2d5be0);--blue2:light-dark(#163a9e,#1d3f9e);--sky:light-dark(#e6edff,#1a2440);
+--go:#16a34a;--warn:#ff5a1f;--stop:#e5293e;--ok:light-dark(#11845b,#3ccf91);--field:light-dark(#f5f6f9,#10141b);--cf:"Barlow Condensed","Arial Narrow",Barlow,system-ui,sans-serif;--shadow:0 1px 2px rgba(10,20,40,.06),0 8px 24px rgba(10,20,40,.07)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 60%,transparent);outline-offset:2px}
+.app{max-width:560px;margin:0 auto;min-height:100dvh;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+.cond{font-family:var(--cf)}
+/* header */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--blue);display:grid;place-items:center;flex:none}
+.top h1{font:700 22px/1 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.2px}
+.veh{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 10px;max-width:52%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.thm{margin-left:auto;flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--ink)}
+.thm+.veh{margin-left:0}
+#vehTxt{overflow:hidden;text-overflow:ellipsis}
+.sync{width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none}
+.sync.ok{background:var(--ok)}.sync.busy{background:#f0a400}.sync.err{background:var(--stop)}
+main{padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+.view[hidden]{display:none}
+h2{font:700 26px/1.1 "Barlow Condensed",sans-serif;margin:18px 0 10px}
+h3{font:600 18px/1.2 "Barlow Condensed",sans-serif;margin:0 0 8px;letter-spacing:.2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--shadow);margin-bottom:14px}
+.muted{color:var(--mute)}.small{font-size:14px}
+/* hero odometer */
+.hero{background:linear-gradient(160deg,var(--blue),var(--blue2));color:#fff;border:0;border-radius:22px;padding:18px 18px 16px;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;border:26px solid rgba(255,255,255,.07)}
+.hero .lbl{font-size:14px;opacity:.85}
+.odo{display:flex;gap:4px;margin:10px 0 14px;position:relative;z-index:1}
+.dg{width:clamp(34px,10.5vw,48px);height:clamp(50px,15vw,66px);background:#0b1430;border-radius:8px;overflow:hidden;position:relative;box-shadow:inset 0 6px 8px rgba(0,0,0,.45),inset 0 -6px 8px rgba(0,0,0,.45)}
+.dg.t{background:#fff}.dg.t .strip span{color:#0b1430}
+.strip{display:flex;flex-direction:column;transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+.strip span{height:clamp(50px,15vw,66px);display:grid;place-items:center;font:600 clamp(32px,10vw,44px)/1 "Barlow Condensed",sans-serif;color:#fff}
+.odo .unit{align-self:flex-end;font:600 18px var(--cf);margin-left:6px;opacity:.85}
+@media (prefers-reduced-motion:reduce){.strip{transition:none}.sheet{transition:none!important}}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;position:relative;z-index:1}
+.stat{background:rgba(255,255,255,.12);border-radius:12px;padding:8px 10px}
+.stat b{display:block;font:600 22px/1.1 var(--cf);white-space:nowrap}
+.stat small{font-size:13px;opacity:.85}
+/* drive */
+.drive{display:flex;align-items:center;gap:16px}
+.ign{flex:none;width:104px;height:104px;border-radius:50%;border:0;color:#fff;font:700 30px/1 var(--cf);letter-spacing:1px;background:radial-gradient(circle at 35% 30%,#5ee08f,var(--go) 60%,#0f7a36);box-shadow:0 0 0 6px color-mix(in srgb,var(--go) 18%,transparent),0 10px 22px rgba(22,163,74,.35)}
+.ign.stop{background:radial-gradient(circle at 35% 30%,#ff6b7b,var(--stop) 60%,#b3172a);box-shadow:0 0 0 6px color-mix(in srgb,var(--stop) 18%,transparent),0 10px 22px rgba(229,41,62,.35)}
+.ign.on{animation:pulse 2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 14px color-mix(in srgb,var(--stop) 8%,transparent),0 10px 22px rgba(229,41,62,.35)}}
+@media (prefers-reduced-motion:reduce){.ign.on{animation:none}}
+.clock{font:600 34px/1 var(--cf);font-variant-numeric:tabular-nums}
+.road{height:6px;border-radius:3px;margin-top:10px;background:repeating-linear-gradient(90deg,var(--line) 0 14px,transparent 14px 24px)}
+.road.on{background:repeating-linear-gradient(90deg,var(--go) 0 14px,transparent 14px 24px);background-size:24px 6px;animation:drive .8s linear infinite}
+@keyframes drive{to{background-position:-24px 0}}
+@media (prefers-reduced-motion:reduce){.road.on{animation:none}}
+/* banner */
+.banner{display:flex;gap:12px;align-items:center;background:var(--sky);border:1px solid color-mix(in srgb,var(--blue) 30%,transparent);border-radius:16px;padding:12px 14px;margin:6px 0 14px}
+.banner p{margin:0;flex:1;font-size:15px}
+/* bars */
+.bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-items:end;height:120px;margin-top:6px}
+.bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.bar i{display:block;width:100%;max-width:34px;border-radius:7px 7px 3px 3px;background:color-mix(in srgb,var(--blue) 35%,transparent);min-height:3px}
+.bar.cur i{background:var(--blue)}
+.bar small{font-size:13px;color:var(--mute)}.bar em{font-style:normal;font-size:13px;font-weight:600;white-space:nowrap}
+/* trips */
+.trip{display:flex;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left}
+.trip:last-child{border-bottom:0}
+.dt{flex:none;width:46px;text-align:center;background:var(--sky);border-radius:12px;padding:5px 0}
+.dt b{display:block;font:700 22px/1 var(--cf);color:var(--blue)}.dt small{font-size:12px;color:var(--mute);text-transform:uppercase}
+.tmid{flex:1}
+.route{font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.25}
+.route svg{flex:none;color:var(--mute)}
+.tsub{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr{text-align:right;flex:none}
+.tr b{display:block;font:600 20px/1.1 var(--cf);white-space:nowrap}.tr small{font-size:13px;color:var(--mute);white-space:nowrap}
+.tag{font-size:12px;font-weight:600;border-radius:99px;padding:1px 8px;background:var(--sky);color:var(--blue);white-space:nowrap}
+.tag.p{background:color-mix(in srgb,var(--mute) 18%,transparent);color:var(--mute)}
+.filters{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px;margin-bottom:8px}
+.sumrow{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:14px;white-space:nowrap}
+.pill b{font-weight:700}
+.lw{position:relative}
+.list{max-height:calc(100dvh - 330px);min-height:240px;overflow-y:auto;scrollbar-width:none;padding-right:16px;-webkit-overflow-scrolling:touch}
+.list::-webkit-scrollbar{display:none}
+.day{position:sticky;top:0;background:var(--card);font-size:13px;font-weight:600;color:var(--mute);padding:8px 4px 4px;z-index:1}
+.rail{position:absolute;top:6px;bottom:6px;right:0;width:8px;border-radius:4px;background:color-mix(in srgb,var(--mute) 16%,transparent);touch-action:none}
+.rail[hidden]{display:none}
+.thumb{position:absolute;left:-4px;right:-4px;top:0;border-radius:8px;background:var(--blue);opacity:.75;min-height:36px;cursor:grab}
+.thumb::before{content:"";position:absolute;inset:-6px -10px}
+.empty{text-align:center;padding:36px 12px;color:var(--mute)}
+.empty svg{color:var(--blue);opacity:.6}
+/* forms */
+label.f{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:12px 0 0}
+.inp,select.inp,textarea.inp{display:block;width:100%;margin-top:5px;font-size:16px;padding:11px 12px;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--ink);font-weight:500}
+textarea.inp{min-height:70px;resize:vertical}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:4px;margin-top:5px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;border-radius:9px;font-weight:600;font-size:15px;color:var(--mute);cursor:pointer}
+.seg input:checked+label{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.seg input:focus-visible+label{outline:3px solid color-mix(in srgb,var(--blue) 60%,transparent)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 12px;font-size:14px;min-height:36px}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.dist{display:flex;gap:10px;align-items:stretch;margin-top:5px}
+.dist .inp{margin:0}
+.total{background:var(--sky);border-radius:14px;padding:12px 14px;margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.total b{font:700 28px/1 var(--cf);white-space:nowrap}
+.hint{font-size:13px;color:var(--ok);margin-top:4px;min-height:1em}
+.err{color:var(--stop);font-size:14px;font-weight:600;margin-top:10px}
+details.more{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+details.more summary{cursor:pointer;font-weight:600;color:var(--blue);min-height:40px;display:flex;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:16px;text-decoration:none;color:var(--ink)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.go{background:var(--go);border-color:var(--go);color:#fff}
+.btn.danger{color:var(--stop)}
+.btn.wide{width:100%}
+.btn.sm{min-height:40px;padding:0 12px;font-size:14px;border-radius:11px}
+.btns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:14px}
+.link{background:none;border:0;color:var(--blue);font-weight:600;padding:6px 0;min-height:36px}
+.maplink{white-space:nowrap;flex:none}
+
+/* live trip */
+.live{position:relative;isolation:isolate;z-index:0;margin:-16px -16px 0;border-radius:18px 18px 0 0;overflow:hidden}
+.mapbox{height:clamp(260px,42dvh,460px);background:var(--field)}
+.mapbox .leaflet-container{height:100%;font:inherit;background:var(--field)}
+.lstat{position:absolute;left:10px;right:10px;top:10px;z-index:500;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:6px}
+.lstat div{background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:12px;padding:6px 10px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.lstat b{display:block;font:700 26px/1.05 var(--cf);white-space:nowrap;font-variant-numeric:tabular-nums}
+.lstat small{font-size:12px;color:var(--mute)}
+.lbar{display:flex;align-items:center;gap:14px;padding:14px 0 0}
+.lbar .ign{width:84px;height:84px;font-size:24px}
+.gps{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--mute)}
+.gps i{width:8px;height:8px;border-radius:50%;background:#f0a400;display:inline-block}
+.gps.ok i{background:var(--ok)}.gps.bad i{background:var(--stop)}
+.recenter{position:absolute;right:10px;bottom:10px;z-index:500;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--blue);box-shadow:0 2px 10px rgba(0,0,0,.2)}
+.car{width:34px;height:34px;display:grid;place-items:center;transition:transform .4s}
+.tmap{position:relative;isolation:isolate;z-index:0;height:200px;border-radius:14px;overflow:hidden;margin-top:12px;background:var(--field)}
+.chk{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:15px;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--blue)}
+.calc{flex:none}
+.leaflet-control-attribution{font-size:10px}
+/* tabs */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.tab{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 10px;font-size:12px;font-weight:600;color:var(--mute);min-height:58px}
+.tab.on{color:var(--blue)}
+.tab.add span{width:48px;height:48px;margin-top:-20px;border-radius:16px;background:var(--blue);color:#fff;display:grid;place-items:center;box-shadow:0 8px 18px rgba(31,79,209,.35)}
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(5,10,20,.45);z-index:40}
+.scrim[hidden]{display:none}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;max-width:560px;margin:0 auto;max-height:92dvh;overflow-y:auto;background:var(--card);border-radius:22px 22px 0 0;padding:8px 18px calc(22px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .28s ease;visibility:hidden}
+.sheet.open{transform:none;visibility:visible}
+.grab{width:42px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 8px}
+.sheet h2{margin-top:6px}
+.x{position:absolute;right:12px;top:10px;width:44px;height:44px;border-radius:50%;border:0;background:var(--field);display:grid;place-items:center}
+/* toast */
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;background:#121722;color:#fff;border-radius:14px;padding:10px 14px;display:flex;gap:12px;align-items:center;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:calc(100vw - 32px)}
+.toast[hidden]{display:none}
+.toast button{background:none;border:0;color:#8fb0ff;font-weight:700;min-height:36px}
+/* lists in settings */
+.kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.kv:last-child{border-bottom:0}
+.kv span:last-child{text-align:right;font-weight:600;overflow-wrap:anywhere}
+.item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item div{flex:1}
+.ib{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--field);display:grid;place-items:center;color:var(--mute);flex:none}
+.big{font:700 34px/1 var(--cf);white-space:nowrap}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.logoPrev{display:flex;align-items:center;justify-content:center;min-height:80px;background:#fff;border:1px dashed var(--line);border-radius:14px;padding:12px;margin-top:8px}.logoPrev img{max-width:100%;max-height:70px}
+.colorIn{width:56px;height:46px;padding:4px;border-radius:12px;border:1px solid var(--line);background:var(--field);flex:none}
+.grid2 .box{background:var(--field);border-radius:14px;padding:12px}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;border-radius:99px;padding:4px 10px;background:color-mix(in srgb,var(--warn) 14%,transparent);color:light-dark(#c4430f,#ff8a55)}
+.status.done{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+ol.steps{padding-left:20px;margin:6px 0}ol.steps li{margin:4px 0}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+/* tablet / iPad */
+@media (min-width:820px){
+  .app{max-width:1180px;padding-left:96px;padding-bottom:32px}
+  .tabs{top:0;bottom:0;right:auto;width:88px;border-top:0;border-right:1px solid var(--line);padding:calc(16px + env(safe-area-inset-top)) 0 env(safe-area-inset-bottom)}
+  .tabs div{display:flex;flex-direction:column;gap:6px;height:100%}
+  .tab{min-height:64px}
+  .tab.add{order:-1;margin:10px 0 18px}.tab.add span{margin-top:0}
+  #v-home:not([hidden]){display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);column-gap:18px;align-items:start}
+  #bannerSlot{grid-column:1/-1}
+  #v-home .hero,#driveCard{grid-column:1}
+  #recentCard{grid-column:2;grid-row:2/span 2}
+  #barsCard{grid-column:2}
+  #v-settings:not([hidden]){columns:2;column-gap:18px}#v-settings h2{column-span:all}#v-settings .card{break-inside:avoid}
+  #v-reports:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px;align-items:start}
+  #v-reports h2,#v-reports .filters{grid-column:1/-1}#rCard{grid-row:span 2}
+  .list{max-height:calc(100dvh - 300px)}
+  .sheet{bottom:auto;top:50%;border-radius:22px;transform:translateY(-40%) scale(.98);opacity:0;max-height:88dvh;transition:transform .22s,opacity .22s}
+  .sheet.open{transform:translateY(-50%);opacity:1}
+  .grab{display:none}
+  .toast{bottom:24px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 10v4M12 18v3"/><path d="M5 21 9 3M19 21 15 3"/></svg></div>
+    <h1>Mileage</h1>
+    <button class="thm" id="thmBtn" data-act="theme" aria-label="Switch to dark mode"></button><div class="veh" id="vehPill"><span class="sync" id="syncDot"></span><span id="vehTxt">Loading…</span></div>
+  </header>
+  <main>
+    <section class="view" id="v-home">
+      <div id="bannerSlot"></div>
+      <div class="card hero">
+        <div class="lbl" id="heroLbl">This month · business miles</div>
+        <div class="odo" id="odo" aria-live="polite"></div>
+        <div class="stats">
+          <div class="stat"><b id="sAmt">$0.00</b><small>Reimbursable</small></div>
+          <div class="stat"><b id="sTrips">0</b><small>Trips</small></div>
+          <div class="stat"><b id="sYtd">0</b><small>Miles this year</small></div>
+        </div>
+      </div>
+      <div class="card" id="driveCard"></div>
+      <div class="card" id="recentCard">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><h3>Recent trips</h3><button class="link" data-act="tab" data-tab="trips">See all</button></div>
+        <div id="recent"></div>
+      </div>
+      <div class="card" id="barsCard">
+        <h3>Last 6 months</h3>
+        <div class="bars" id="bars"></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-trips" hidden>
+      <h2>Trips</h2>
+      <div class="filters">
+        <select class="inp" id="fMonth" aria-label="Month"></select>
+        <select class="inp" id="fYear" aria-label="Year"></select>
+      </div>
+      <input class="inp" id="fSearch" type="search" placeholder="Search places, purpose, notes" aria-label="Search trips">
+      <div class="sumrow" id="fSum"></div>
+      <div class="card" style="padding:4px 10px 4px 12px">
+        <div class="lw">
+          <div class="list" id="list"></div>
+          <div class="rail" id="rail" hidden><div class="thumb" id="thumb"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="v-reports" hidden>
+      <h2>Reports &amp; export</h2>
+      <div class="filters">
+        <select class="inp" id="rMonth" aria-label="Report month"></select>
+        <select class="inp" id="rYear" aria-label="Report year"></select>
+      </div>
+      <div class="card" id="rCard"></div>
+      <div class="card" id="remCard"></div>
+      <div class="card" id="ytdCard"></div>
+    </section>
+
+    <section class="view" id="v-settings" hidden>
+      <h2>Settings</h2>
+      <div class="card" id="lookCard"></div>
+      <div class="card" id="mapCard"></div>
+      <div class="card" id="vehCard"></div>
+      <div class="card" id="rateCard"></div>
+      <div class="card" id="profCard"></div>
+      <div class="card" id="brandCard"></div>
+      <div class="card" id="placeCard"></div>
+      <div class="card" id="purpCard"></div>
+      <div class="card" id="dataCard"></div>
+      <div class="card" id="installCard"></div>
+    </section>
+  </main>
+</div>
+
+<nav class="tabs" aria-label="Sections"><div>
+  <button class="tab on" data-act="tab" data-tab="home"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-3M8 19h8"/></svg>Drive</button>
+  <button class="tab" data-act="tab" data-tab="trips"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Trips</button>
+  <button class="tab add" data-act="new" aria-label="Add trip"><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>Add</button>
+  <button class="tab" data-act="tab" data-tab="reports"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Reports</button>
+  <button class="tab" data-act="tab" data-tab="settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+</div></nav>
+
+<div class="scrim" id="scrim" hidden data-act="close"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Details"><div class="grab"></div><button class="x" data-act="close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div id="sheetBody"></div></div>
+<div class="toast" id="toast" hidden role="status"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
+<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden>
+<input type="file" id="restoreFile" accept=".json,application/json" hidden>
+<datalist id="pl"></datalist>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());
+const mk=date=>String(date||'').slice(0,7);
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const num=v=>{const n=parseFloat(String(v??'').replace(/,/g,''));return isFinite(n)?n:0};
+const r1=n=>Math.round(n*10)/10;
+const fmtMi=n=>r1(n).toLocaleString(undefined,{maximumFractionDigits:1});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const parseD=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
+const ICON={
+  arrow:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  ret:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h13l-3-3M20 15H7l3 3"/></svg>',
+  map:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  trash:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  pdf:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/></svg>',
+  dl:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  mail:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+  sun:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  moon:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>',
+  road:'<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 3v3M12 10v4M12 18v3M5 21 9 3M19 21 15 3"/></svg>'
+};
+
+/* ---------- state ---------- */
+const defProfile=()=>({v:1,settings:{name:'',company:'',empId:'',email:'',rate:0.76,currency:'USD',remindDay:1},
+  vehicles:[],places:[],routes:{},exported:{},active:null,brand:{},
+  purposes:['Client meeting','Site visit','Office / branch','Supplies pickup','Delivery','Training','Bank / post office']});
+let P=defProfile(), T=[];
+let ready=true, mode='device';
+const LS='mileage.data.v1';
+function save(){try{localStorage.setItem(LS,JSON.stringify({v:1,P,T}));setSync('ok')}catch(e){setSync('err');toast('Your phone’s storage for this app is full. Make a backup, then delete old trips.')}}
+let saveT=null;
+function touch(){clearTimeout(saveT);saveT=setTimeout(save,120)}
+window.addEventListener('pagehide',()=>{clearTimeout(saveT);save()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(saveT);save()}});
+function load(){try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&j.P){P=normP(j.P);T=Array.isArray(j.T)?j.T:[]}}catch(e){}}
+let syncState='ok';
+function setSync(s){syncState=s;const d=$('#syncDot');d.className='sync '+(s==='ok'?'ok':'err');d.title=s==='ok'?'Saved on this device':'Not saved'}
+function init(){
+  load();renderAll();setSync('ok');
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+  if(P.active)startWatch();
+  if('serviceWorker' in navigator&&location.protocol==='https:'){
+    navigator.serviceWorker.register('sw.js').then(reg=>{
+      reg.addEventListener('updatefound',()=>{const w=reg.installing;if(!w)return;w.addEventListener('statechange',()=>{
+        if(w.state==='installed'&&navigator.serviceWorker.controller)toast('A new version of Mileage is ready.','Update',()=>{w.postMessage('skip');setTimeout(()=>location.reload(),300)})})})
+    }).catch(()=>{})}
+}
+const canEdit=()=>true;
+
+/* ---------- helpers ---------- */
+const activeVeh=()=>P.vehicles.find(v=>v.active)||null;
+const vehName=v=>v?[v.year,v.make,v.model].filter(Boolean).join(' ')||'Company car':'No vehicle set';
+const money=n=>{try{return (n||0).toLocaleString(undefined,{style:'currency',currency:P.settings.currency||'USD'})}catch(e){return '$'+(n||0).toFixed(2)}};
+const rateFmt=n=>{try{return (n||0).toLocaleString(undefined,{style:'currency',currency:P.settings.currency||'USD',minimumFractionDigits:2,maximumFractionDigits:3})}catch(e){return '$'+n}};
+const tripAmt=t=>t.cat==='p'?0:num(t.miles)*num(t.rate);
+const placeAddr=name=>{const p=P.places.find(x=>x.name.toLowerCase()===String(name||'').trim().toLowerCase());return p&&p.addr?p.addr:String(name||'').trim()};
+const rk=(a,b)=>[placeAddr(a).toLowerCase(),placeAddr(b).toLowerCase()].sort().join('|');
+const mapsUrl=(a,b)=>'https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(placeAddr(a))+'&destination='+encodeURIComponent(placeAddr(b))+'&travelmode=driving';
+const inMonth=(y,m)=>T.filter(t=>mk(t.date)===y+'-'+pad(m));
+const sortT=a=>a.slice().sort((x,y)=>(y.date+(y.startT||'')+(y.c||0)).localeCompare(x.date+(x.startT||'')+(x.c||0)));
+const sumB=a=>a.filter(t=>t.cat!=='p').reduce((s,t)=>s+num(t.miles),0);
+const sumAmt=a=>a.reduce((s,t)=>s+tripAmt(t),0);
+const fmtDate=s=>parseD(s).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+
+/* ---------- toast ---------- */
+let toastT=null;
+function toast(msg,btn,fn){const t=$('#toast');$('#toastMsg').textContent=msg;const b=$('#toastBtn');
+  if(btn){b.hidden=false;b.textContent=btn;b.onclick=()=>{t.hidden=true;fn()}}else b.hidden=true;
+  t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,btn?6000:3200)}
+
+/* ---------- sheet ---------- */
+function openSheet(html,mount){$('#sheetBody').innerHTML=html;$('#scrim').hidden=false;const s=$('#sheet');s.classList.add('open');s.scrollTop=0;if(mount)mount($('#sheetBody'))}
+function closeSheet(){$('#sheet').classList.remove('open');$('#scrim').hidden=true}
+
+
+/* ---------- GPS, maps & routing ---------- */
+const CFG=window.MILEAGE_CONFIG||{};
+const gKey=()=>String(P.settings.gkey||CFG.googleMapsKey||'').trim();
+const M2MI=1/1609.344;
+const toR=x=>x*Math.PI/180;
+const hav=(a,b)=>{const dLa=toR(b[0]-a[0]),dLo=toR(b[1]-a[1]);const q=Math.sin(dLa/2)**2+Math.cos(toR(a[0]))*Math.cos(toR(b[0]))*Math.sin(dLo/2)**2;return 2*6371008.8*Math.asin(Math.min(1,Math.sqrt(q)))};
+const r6=x=>Math.round(x*1e6)/1e6;
+function encPoly(pts){let o='',pl=0,pg=0;const e=v=>{v=v<0?~(v<<1):v<<1;let r='';while(v>=0x20){r+=String.fromCharCode((0x20|(v&0x1f))+63);v>>=5}return r+String.fromCharCode(v+63)};
+  pts.forEach(p=>{const la=Math.round(p[0]*1e5),lo=Math.round(p[1]*1e5);o+=e(la-pl)+e(lo-pg);pl=la;pg=lo});return o}
+function decPoly(str){const out=[];let i=0,la=0,lo=0;str=String(str||'');while(i<str.length){for(const k of [0,1]){let b,sh=0,r=0;do{b=str.charCodeAt(i++)-63;r|=(b&0x1f)<<sh;sh+=5}while(b>=0x20&&i<=str.length);const d=(r&1)?~(r>>1):(r>>1);if(k===0)la+=d;else lo+=d}out.push([la/1e5,lo/1e5])}return out}
+function thin(pts,max){if(pts.length<=max)return pts;const st=(pts.length-1)/(max-1);const o=[];for(let i=0;i<max;i++)o.push(pts[Math.round(i*st)]);return o}
+function nearPlace(lat,lng){let best=null,bd=250;P.places.forEach(p=>{if(typeof p.lat==='number'){const d=hav([lat,lng],[p.lat,p.lng]);if(d<bd){bd=d;best=p}}});return best}
+async function getJSON(url){const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),12000);try{const r=await fetch(url,{signal:ctl.signal,headers:{'Accept':'application/json'}});if(!r.ok)throw new Error('http '+r.status);return await r.json()}finally{clearTimeout(t)}}
+async function revGeo(lat,lng){const pl=nearPlace(lat,lng);if(pl)return pl.name;
+  try{const j=await getJSON('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat='+lat+'&lon='+lng);
+    const ad=j.address||{};const street=[ad.house_number,ad.road].filter(Boolean).join(' ');const town=ad.city||ad.town||ad.village||ad.hamlet||ad.suburb||'';
+    return [j.name&&j.name!==ad.road?j.name:'',street,town].filter(Boolean).join(', ')||j.display_name||''}catch(e){return ''}}
+async function geocode(q){q=String(q||'').trim();const pl=P.places.find(x=>x.name.toLowerCase()===q.toLowerCase());
+  if(pl&&typeof pl.lat==='number')return [pl.lat,pl.lng];
+  const j=await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(placeAddr(q)));
+  if(!j||!j[0])throw new Error('notfound');const ll=[+j[0].lat,+j[0].lon];if(pl){pl.lat=ll[0];pl.lng=ll[1];touch()}return ll}
+async function routeMiles(a,b){const A=await geocode(a),B=await geocode(b);
+  const j=await getJSON('https://router.project-osrm.org/route/v1/driving/'+A[1]+','+A[0]+';'+B[1]+','+B[0]+'?overview=false');
+  if(!j||j.code!=='Ok'||!j.routes||!j.routes[0])throw new Error('noroute');return j.routes[0].distance*M2MI}
+
+/* map providers */
+let leafletP=null,googleP=null;
+function loadLeaflet(){if(window.L)return Promise.resolve();if(leafletP)return leafletP;
+  const css=new Promise(r=>{const l=document.createElement('link');l.rel='stylesheet';l.href='vendor/leaflet.css';l.onload=r;l.onerror=r;document.head.appendChild(l)});
+  const js=new Promise((res,rej)=>{const s2=document.createElement('script');s2.src='vendor/leaflet.js';s2.onload=res;s2.onerror=rej;document.head.appendChild(s2)});
+  leafletP=Promise.all([css,js]).catch(e=>{leafletP=null;throw e});return leafletP}
+function loadGoogle(key){if(window.google&&google.maps&&google.maps.Map)return Promise.resolve();if(googleP)return googleP;
+  googleP=new Promise((res,rej)=>{window.__gmcb=()=>res();window.gm_authFailure=()=>{gFail=true;toast('Google Maps key was refused – using OpenStreetMap.');};
+    const s2=document.createElement('script');s2.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&callback=__gmcb&v=weekly&loading=async';s2.async=true;s2.onerror=()=>{googleP=null;rej()};document.head.appendChild(s2);
+    setTimeout(()=>rej(new Error('timeout')),12000)});return googleP}
+let gFail=false;
+const CAR_SVG='<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="14" fill="#1f4fd1" stroke="#fff" stroke-width="2.5"/><path d="M15 6 21.5 22 15 18.5 8.5 22z" fill="#fff"/></svg>';
+async function makeMap(el,opt){opt=opt||{};const k=gKey();
+  if(k&&!gFail){try{await loadGoogle(k);if(!gFail)return gMap(el,opt)}catch(e){toast('Google Maps didn’t load – showing OpenStreetMap.')}}
+  await loadLeaflet();return lMap(el,opt)}
+function lMap(el,opt){const m=L.map(el,{zoomControl:false,attributionControl:true}).setView(opt.center||[42.5803,-83.1431],opt.zoom||15);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  const line=L.polyline([],{color:'#1f4fd1',weight:6,opacity:.85}).addTo(m);let car=null,startM=null;
+  const api={kind:'osm',on:(ev,fn)=>m.on(ev,fn),
+    setPath(p){line.setLatLngs(p);if(p.length&&!startM){startM=L.circleMarker(p[0],{radius:7,color:'#fff',weight:3,fillColor:'#16a34a',fillOpacity:1}).addTo(m)}},
+    setCar(ll,hd){if(!car){car=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="car">'+CAR_SVG+'</div>',iconSize:[34,34],iconAnchor:[17,17]}),interactive:false}).addTo(m)}else car.setLatLng(ll);
+      const c=car.getElement&&car.getElement();if(c&&typeof hd==='number'&&!isNaN(hd)){const d=c.querySelector('.car');if(d)d.style.transform='rotate('+hd+'deg)'}},
+    pan(ll){m.panTo(ll,{animate:true})},fit(p){if(p.length>1)m.fitBounds(p,{padding:[30,30]});else if(p.length)m.setView(p[0],15)},
+    size(){m.invalidateSize()},destroy(){m.remove()}};
+  m.on('dragstart',()=>api.onDrag&&api.onDrag());return api}
+function gMap(el,opt){const dark=effTheme()==='dark';
+  const m=new google.maps.Map(el,{center:{lat:(opt.center||[42.5803])[0],lng:(opt.center||[0,-83.1431])[1]},zoom:opt.zoom||15,disableDefaultUI:true,gestureHandling:'greedy',colorScheme:dark?'DARK':'LIGHT'});
+  const line=new google.maps.Polyline({map:m,strokeColor:'#1f4fd1',strokeWeight:6,strokeOpacity:.85});let car=null,startM=null;
+  const ll=p=>({lat:p[0],lng:p[1]});
+  const api={kind:'google',
+    setPath(p){line.setPath(p.map(ll));if(p.length&&!startM)startM=new google.maps.Marker({map:m,position:ll(p[0]),icon:{path:google.maps.SymbolPath.CIRCLE,scale:7,fillColor:'#16a34a',fillOpacity:1,strokeColor:'#fff',strokeWeight:3}})},
+    setCar(p,hd){const icon={path:'M0,-11 L7,9 L0,5 L-7,9 Z',scale:1.4,fillColor:'#1f4fd1',fillOpacity:1,strokeColor:'#fff',strokeWeight:2.5,rotation:typeof hd==='number'&&!isNaN(hd)?hd:0,anchor:new google.maps.Point(0,0)};
+      if(!car)car=new google.maps.Marker({map:m,position:ll(p),icon,clickable:false});else{car.setPosition(ll(p));car.setIcon(icon)}},
+    pan(p){m.panTo(ll(p))},fit(p){if(p.length>1){const b=new google.maps.LatLngBounds();p.forEach(x=>b.extend(ll(x)));m.fitBounds(b,30)}else if(p.length)m.setCenter(ll(p[0]))},
+    size(){},destroy(){}};
+  m.addListener('dragstart',()=>api.onDrag&&api.onDrag());return api}
+
+/* live tracking */
+let watchId=null,wakeLock=null,lastFix=null,liveMap=null,follow=true,gpsState='wait',gpsErrMsg='';
+async function keepAwake(){try{if('wakeLock' in navigator&&!wakeLock&&document.visibilityState==='visible'){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}}catch(e){}}
+function releaseAwake(){try{if(wakeLock)wakeLock.release()}catch(e){}wakeLock=null}
+function startWatch(){if(!('geolocation' in navigator)){gpsState='bad';gpsErrMsg='This device has no GPS access.';updateLive();return}
+  if(watchId===null)watchId=navigator.geolocation.watchPosition(onFix,onGpsErr,{enableHighAccuracy:true,maximumAge:0,timeout:30000});keepAwake()}
+function stopWatch(){if(watchId!==null){try{navigator.geolocation.clearWatch(watchId)}catch(e){}watchId=null}releaseAwake();lastFix=null}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P.active){keepAwake();if(watchId===null)startWatch()}});
+function onGpsErr(e){if(!P.active)return;if(e&&e.code===1){gpsState='bad';gpsErrMsg='Location is turned off for this app. Allow location in your phone’s settings, or enter the miles when you stop.';stopWatch()}
+  else{gpsState='wait'}updateLive()}
+function onFix(p){const a=P.active;if(!a)return;const c=p.coords;lastFix={ll:[c.latitude,c.longitude],acc:c.accuracy,spd:c.speed,hd:c.heading,t:p.timestamp||Date.now()};
+  gpsState=c.accuracy<=65?'ok':'wait';
+  if(c.accuracy<=65){const pt=[r6(c.latitude),r6(c.longitude),Math.round(lastFix.t)];
+    if(!a.last){a.last=pt;a.pts=[pt];a.m=a.m||0;nameStart(pt);touch()}
+    else{const d=hav(a.last,pt),dt=(pt[2]-a.last[2])/1000;
+      if(d>=Math.max(10,c.accuracy*0.6)&&(dt<=0||d/dt<75)){a.m=(a.m||0)+d;a.last=pt;a.pts.push(pt);if(a.pts.length>4000)a.pts=a.pts.filter((_,i,ar)=>i%2===0||i===ar.length-1);touch()}}}
+  updateLive()}
+async function nameStart(pt){const a=P.active;if(!a||!a.fromAuto)return;const n=await revGeo(pt[0],pt[1]);if(P.active===a&&a.fromAuto&&n){a.from=n;touch();updateLive()}}
+function updateLive(){const a=P.active;if(!a)return;const mi=$('#liveMi');if(!mi)return;
+  mi.textContent=fmtMi((a.m||0)*M2MI);
+  const sp=lastFix&&typeof lastFix.spd==='number'&&lastFix.spd>=0?Math.round(lastFix.spd*2.23694):null;$('#liveSpd').textContent=sp===null?'–':sp;
+  const g=$('#gpsTxt');if(g){g.className='gps '+(gpsState==='ok'?'ok':gpsState==='bad'?'bad':'');g.lastElementChild.textContent=gpsState==='ok'?'GPS tracking'+(lastFix?' ±'+Math.round(lastFix.acc)+' m':''):gpsState==='bad'?'GPS off':'Finding GPS…'}
+  const er=$('#gpsErr');if(er)er.textContent=gpsState==='bad'?gpsErrMsg:'';
+  const fr=$('#liveFrom');if(fr)fr.textContent=a.from||'Finding your location…';
+  if(liveMap){const path=(a.pts||[]).map(x=>[x[0],x[1]]);liveMap.setPath(path);const here=lastFix?lastFix.ll:(a.last?[a.last[0],a.last[1]]:null);
+    if(here){liveMap.setCar(here,lastFix?lastFix.hd:null);if(follow)liveMap.pan(here)}}}
+
+/* ---------- render: home ---------- */
+let lastOdo=null;
+function renderOdo(val){
+  const s=Math.round(val*10);const intPart=String(Math.floor(s/10)).padStart(5,'0').slice(-6);const digits=(intPart+String(s%10)).split('');
+  const el=$('#odo');const need=digits.length+1;
+  if(el.children.length!==need){el.innerHTML=digits.map((_,i)=>'<div class="dg'+(i===digits.length-1?' t':'')+'"><div class="strip">'+[0,1,2,3,4,5,6,7,8,9].map(n=>'<span>'+n+'</span>').join('')+'</div></div>').join('')+'<span class="unit">mi</span>'}
+  const h=el.querySelector('.dg').clientHeight||60;
+  [...el.querySelectorAll('.strip')].forEach((st,i)=>{st.style.transform='translateY('+(-digits[i]*h)+'px)'});
+  el.setAttribute('aria-label',fmtMi(val)+' business miles');lastOdo=val;
+}
+function renderHome(){
+  const d=new Date(),y=d.getFullYear(),m=d.getMonth()+1;const mt=inMonth(y,m);
+  $('#heroLbl').textContent=MON[m-1]+' '+y+' · business miles';
+  renderOdo(sumB(mt));
+  $('#sAmt').textContent=money(sumAmt(mt));$('#sTrips').textContent=mt.length;
+  $('#sYtd').textContent=fmtMi(sumB(T.filter(t=>t.date.slice(0,4)===String(y))));
+  // banner
+  const pm=m===1?12:m-1,py=m===1?y-1:y,pk=py+'-'+pad(pm);
+  const due=d.getDate()>=(P.settings.remindDay||1)&&inMonth(py,pm).length&&!P.exported[pk];
+  let bn='';
+  if(!activeVeh()&&ready)bn='<div class="banner"><p><b>Add your company car</b> so it appears on your reports.</p><button class="btn sm pri" data-act="vehEdit" data-new="1">Add</button></div>';
+  else if(due)bn='<div class="banner"><p><b>'+MON[pm-1]+'’s log hasn’t been sent.</b> Export it and email it to your manager.</p><button class="btn sm pri" data-act="goReport" data-y="'+py+'" data-m="'+pm+'">Export</button></div>';
+  $('#bannerSlot').innerHTML=bn;
+  renderDrive();
+  const rec=sortT(T).slice(0,4);
+  $('#recent').innerHTML=rec.length?rec.map(tripRow).join(''):'<div class="empty small">No trips yet. Tap <b>GO</b> when you set off, or <b>Add</b> to log one after the fact.</div>';
+  // bars
+  const arr=[];for(let i=5;i>=0;i--){const dd=new Date(y,m-1-i,1);arr.push({y:dd.getFullYear(),m:dd.getMonth()+1})}
+  arr.forEach(a=>a.v=sumB(inMonth(a.y,a.m)));const mx=Math.max(1,...arr.map(a=>a.v));
+  $('#bars').innerHTML=arr.map((a,i)=>'<div class="bar'+(i===5?' cur':'')+'"><em>'+(a.v?Math.round(a.v):'')+'</em><i style="height:'+Math.max(2,a.v/mx*78)+'%"></i><small>'+MON[a.m-1].slice(0,3)+'</small></div>').join('');
+}
+function elapsed(ms){const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/3600)+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60)}
+function renderDrive(){
+  const a=P.active;const el=$('#driveCard');const st=a?'on':'off';
+  if(el.dataset.st===st&&st==='on'&&el.querySelector('#map')){updateLive();return}
+  if(liveMap){try{liveMap.destroy()}catch(e){}liveMap=null}
+  el.dataset.st=st;
+  if(a){el.innerHTML='<div class="live"><div class="mapbox" id="map"></div>'+
+    '<div class="lstat"><div><b id="liveMi">0</b><small>miles</small></div><div><b class="clock" id="clock" style="font-size:26px">'+elapsed(Date.now()-a.start)+'</b><small>time</small></div><div><b id="liveSpd">–</b><small>mph</small></div></div>'+
+    '<button class="recenter" data-act="recenter" aria-label="Follow my car"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div>'+
+    '<div class="lbar"><button class="ign stop on" data-act="stop" aria-label="Stop trip">STOP</button><div style="flex:1"><span class="gps" id="gpsTxt"><i></i><span>Finding GPS…</span></span><div class="small">From <b id="liveFrom"></b> <button class="link small" data-act="activeEdit">Edit</button></div><div class="small" style="color:var(--stop)" id="gpsErr"></div><div class="note" style="margin-top:2px">Keep Mileage open on screen while you drive.</div></div></div>';
+    follow=true;
+    makeMap($('#map'),{center:lastFix?lastFix.ll:(a.last?[a.last[0],a.last[1]]:undefined),zoom:16}).then(mp=>{if(P.active!==a||!document.getElementById('map')){mp.destroy();return}
+      liveMap=mp;mp.onDrag=()=>{follow=false};setTimeout(()=>mp.size(),60);updateLive()}).catch(()=>{const m=$('#map');if(m)m.innerHTML='<div class="empty small">Map unavailable offline. Your miles are still being tracked.</div>'});
+    updateLive()}
+  else el.innerHTML='<div class="drive"><button class="ign" data-act="go" aria-label="Start trip">GO</button><div style="flex:1"><h3 style="margin:0 0 2px">Start a trip</h3><div class="muted small">Tap GO when you leave. A live map tracks your miles; tap STOP when you arrive and the trip fills itself in.</div></div></div><div class="road"></div>';
+}
+setInterval(()=>{const c=$('#clock');if(c&&P.active)c.textContent=elapsed(Date.now()-P.active.start)},1000);
+
+function tripRow(t){
+  const d=parseD(t.date);
+  return '<button class="trip" data-act="edit" data-id="'+esc(t.id)+'"><div class="dt"><b>'+d.getDate()+'</b><small>'+d.toLocaleDateString(undefined,{weekday:'short'})+'</small></div>'+
+  '<div class="tmid"><div class="route"><span>'+esc(t.from)+'</span>'+(t.ret?ICON.ret:ICON.arrow)+'<span>'+esc(t.to)+'</span></div>'+
+  '<div class="tsub">'+(t.cat==='p'?'<span class="tag p">Personal</span> ':'')+(t.ret?'<span class="tag">Return</span> ':'')+esc(t.purpose||'No purpose')+'</div></div>'+
+  '<div class="tr"><b>'+fmtMi(num(t.miles))+' mi</b><small>'+(t.cat==='p'?'—':money(tripAmt(t)))+'</small></div></button>';
+}
+
+/* ---------- render: trips ---------- */
+function yearsList(){const ys=new Set(T.map(t=>+t.date.slice(0,4)).filter(Boolean));ys.add(new Date().getFullYear());return [...ys].sort((a,b)=>b-a)}
+function fillSel(mSel,ySel,allOpt){const cm=mSel.value,cy=ySel.value;
+  mSel.innerHTML=(allOpt?'<option value="0">All months</option>':'')+MON.map((n,i)=>'<option value="'+(i+1)+'">'+n+'</option>').join('');
+  ySel.innerHTML=yearsList().map(y=>'<option>'+y+'</option>').join('');
+  if(cm)mSel.value=cm;if(cy&&[...ySel.options].some(o=>o.value===cy))ySel.value=cy}
+function renderTrips(){
+  fillSel($('#fMonth'),$('#fYear'),true);
+  if(!$('#fMonth').dataset.init){const d=new Date();$('#fMonth').value=d.getMonth()+1;$('#fYear').value=d.getFullYear();$('#fMonth').dataset.init=1}
+  const m=+$('#fMonth').value,y=$('#fYear').value,q=$('#fSearch').value.trim().toLowerCase();
+  let a=T.filter(t=>t.date.slice(0,4)===y&&(!m||mk(t.date)===y+'-'+pad(m)));
+  if(q)a=a.filter(t=>[t.from,t.to,t.purpose,t.notes].join(' ').toLowerCase().includes(q));
+  a=sortT(a);
+  $('#fSum').innerHTML='<span class="pill"><b>'+a.length+'</b> trips</span><span class="pill"><b>'+fmtMi(sumB(a))+'</b> business mi</span><span class="pill"><b>'+money(sumAmt(a))+'</b></span>';
+  let html='',last='';
+  a.forEach(t=>{if(t.date!==last){last=t.date;html+='<div class="day">'+esc(fmtDate(t.date))+'</div>'}html+=tripRow(t)});
+  $('#list').innerHTML=html||'<div class="empty">'+ICON.road+'<p>No trips for '+(m?MON[m-1]+' ':'')+esc(y)+(q?' matching “'+esc(q)+'”':'')+'.</p><button class="btn pri" data-act="new">Add a trip</button></div>';
+  $('#list').scrollTop=0;requestAnimationFrame(rail);
+}
+function rail(){const l=$('#list'),r=$('#rail'),th=$('#thumb');const H=l.clientHeight,S=l.scrollHeight;
+  if(S<=H+2){r.hidden=true;return}r.hidden=false;const rh=r.clientHeight||H;const tH=Math.max(36,rh*H/S);
+  th.style.height=tH+'px';th.style.transform='translateY('+((l.scrollTop/(S-H))*(rh-tH))+'px)'}
+$('#list').addEventListener('scroll',rail,{passive:true});
+new ResizeObserver(rail).observe($('#list'));
+{let drag=null;const r=$('#rail');
+  const toScroll=(clientY,off)=>{const l=$('#list'),rect=r.getBoundingClientRect(),tH=$('#thumb').offsetHeight;
+    const f=Math.min(1,Math.max(0,(clientY-rect.top-off)/(rect.height-tH)));l.scrollTop=f*(l.scrollHeight-l.clientHeight)};
+  r.addEventListener('pointerdown',e=>{const th=$('#thumb'),tr=th.getBoundingClientRect();
+    const off=e.target===th?e.clientY-tr.top:th.offsetHeight/2;drag=off;r.setPointerCapture(e.pointerId);toScroll(e.clientY,off);e.preventDefault()});
+  r.addEventListener('pointermove',e=>{if(drag!==null)toScroll(e.clientY,drag)});
+  r.addEventListener('pointerup',()=>drag=null);r.addEventListener('pointercancel',()=>drag=null);}
+['#fMonth','#fYear'].forEach(s=>$(s).addEventListener('change',renderTrips));
+{let st=null;$('#fSearch').addEventListener('input',()=>{clearTimeout(st);st=setTimeout(renderTrips,150)})}
+
+/* ---------- trip form ---------- */
+function guessFrom(){const s=sortT(T)[0];if(!s)return (P.places[0]&&P.places[0].name)||'';return s.ret?s.from:s.to}
+function tripForm(t,isNew){
+  const ps=P.purposes.map(p=>'<button type="button" class="chip'+(t.purpose===p?' on':'')+'" data-p="'+esc(p)+'">'+esc(p)+'</button>').join('');
+  return '<h2>'+(isNew?'Log a trip':'Edit trip')+'</h2><form id="tf" novalidate>'+
+  '<label class="f">Date<input class="inp" type="date" name="date" value="'+esc(t.date)+'" required></label>'+
+  '<label class="f">Starting point<input class="inp" name="from" list="pl" autocomplete="off" placeholder="e.g. Office or 100 King St W" value="'+esc(t.from||'')+'"></label>'+
+  '<label class="f">Destination<input class="inp" name="to" list="pl" autocomplete="off" placeholder="e.g. Client site" value="'+esc(t.to||'')+'"></label>'+
+  '<div class="f" style="font-size:14px;font-weight:600;color:var(--mute);margin-top:12px">Trip type</div><div class="seg">'+
+  '<input type="radio" name="ret" id="r0" value="0"'+(t.ret?'':' checked')+'><label for="r0">One way</label>'+
+  '<input type="radio" name="ret" id="r1" value="1"'+(t.ret?' checked':'')+'><label for="r1">'+ICON.ret+' Return trip</label></div>'+
+  '<label class="f" for="ow">One-way distance (miles)</label><div class="dist"><input class="inp" id="ow" name="oneWay" inputmode="decimal" placeholder="0.0" value="'+(t.oneWay?esc(t.oneWay):'')+'">'+
+  '<button type="button" class="btn calc" id="calcB">Calculate</button></div><div class="hint" id="hint">'+(t.gps?'Measured by GPS on this trip.':'')+'</div>'+
+  '<a class="link small" id="mapA" href="#" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;text-decoration:none">'+ICON.map+' Open route in Google Maps</a>'+
+  '<div class="total"><span class="muted small" id="totLbl">Total distance</span><b id="tot">0 mi</b></div>'+
+  '<div class="f" style="font-size:14px;font-weight:600;color:var(--mute);margin-top:12px">Purpose of trip</div><div class="chips" id="pchips">'+ps+'</div>'+
+  '<input class="inp" name="purpose" placeholder="Type a purpose or pick one above" value="'+esc(t.purpose||'')+'">'+
+  '<div class="f" style="font-size:14px;font-weight:600;color:var(--mute);margin-top:12px">Category</div><div class="seg">'+
+  '<input type="radio" name="cat" id="c0" value="b"'+(t.cat==='p'?'':' checked')+'><label for="c0">Business</label>'+
+  '<input type="radio" name="cat" id="c1" value="p"'+(t.cat==='p'?' checked':'')+'><label for="c1">Personal</label></div>'+
+  '<details class="more"'+(t.odoStart||t.startT?' open':'')+'><summary>Odometer, times &amp; notes</summary>'+
+  '<div class="row2"><label class="f">Start odometer<input class="inp" name="odoStart" inputmode="decimal" value="'+esc(t.odoStart||'')+'"></label><label class="f">End odometer<input class="inp" name="odoEnd" inputmode="decimal" value="'+esc(t.odoEnd||'')+'"></label></div>'+
+  '<div class="note">If both odometer readings are filled in, they set the total distance.</div>'+
+  '<div class="row2"><label class="f">Start time<input class="inp" type="time" name="startT" value="'+esc(t.startT||'')+'"></label><label class="f">End time<input class="inp" type="time" name="endT" value="'+esc(t.endT||'')+'"></label></div>'+
+  '<label class="f">Notes<textarea class="inp" name="notes" placeholder="Tolls, parking, who you met…">'+esc(t.notes||'')+'</textarea></label></details>'+
+  (t.trk?'<div class="tmap" id="tmap"></div>':'')+
+  (t.endLL&&isNew?'<label class="chk"><input type="checkbox" name="savePl"> Save the destination as a saved place</label>':'')+
+  '<div class="err" id="ferr"></div>'+
+  '<button class="btn pri wide" style="margin-top:14px" type="submit">'+(isNew?'Save trip':'Save changes')+'</button>'+
+  (isNew?'':'<div class="btns"><button type="button" class="btn" data-act="dup" data-id="'+esc(t.id)+'">Log again today</button><button type="button" class="btn danger" data-act="del" data-id="'+esc(t.id)+'">'+ICON.trash+' Delete</button></div>')+
+  '</form>';
+}
+function openTrip(t,isNew,fromGo){
+  openSheet(tripForm(t,isNew),b=>{
+    const f=b.querySelector('#tf');let auto=false;
+    const calc=()=>{const fd=new FormData(f);const ret=fd.get('ret')==='1';const os=num(fd.get('odoStart')),oe=num(fd.get('odoEnd'));
+      let tot,lbl='Total distance';
+      if(os&&oe&&oe>os){tot=oe-os;lbl='From odometer'}else tot=num(fd.get('oneWay'))*(ret?2:1);
+      if(ret&&lbl==='Total distance')lbl='Total, there and back';
+      f.querySelector('#tot').textContent=fmtMi(tot)+' mi';f.querySelector('#totLbl').textContent=lbl+(fd.get('cat')==='p'?'':' · '+money(tot*num(P.settings.rate)));
+      const a=f.querySelector('#mapA'),from=fd.get('from').trim(),to=fd.get('to').trim();
+      a.href=from&&to?mapsUrl(from,to):'https://www.google.com/maps';return tot};
+    const learn=()=>{const fd=new FormData(f),from=fd.get('from').trim(),to=fd.get('to').trim(),ow=f.querySelector('#ow'),h=f.querySelector('#hint');
+      if(from&&to){const k=P.routes[rk(from,to)];if(k&&(!ow.value||auto)){ow.value=k;auto=true;h.textContent='Filled in from your last trip on this route.'}}};
+    f.addEventListener('input',e=>{if(e.target.name==='from'||e.target.name==='to')learn();if(e.target.id==='ow'){auto=false;t.gps=false;f.querySelector('#hint').textContent=''}calc()});
+    const autoCalc=async(manual)=>{const fd=new FormData(f),from=fd.get('from').trim(),to=fd.get('to').trim(),ow=f.querySelector('#ow'),h=f.querySelector('#hint'),b=f.querySelector('#calcB');
+      if(!from||!to){if(manual)h.textContent='';if(manual)toast('Enter both places first.');return}
+      if(!manual&&(ow.value||t.gps))return;
+      b.disabled=true;b.textContent='…';
+      try{const mi=await routeMiles(from,to);if(document.body.contains(f)){ow.value=r1(mi);auto=false;h.textContent='Driving distance worked out by OpenStreetMap routing.';calc()}}
+      catch(err){if(manual)toast(navigator.onLine===false?'You’re offline. Enter the miles, or try again later.':'Couldn’t find that route. Use full street addresses, or save the places with addresses in Settings.')}
+      finally{b.disabled=false;b.textContent='Calculate'}};
+    f.querySelector('#calcB').addEventListener('click',()=>autoCalc(true));
+    ['from','to'].forEach(n=>f[n].addEventListener('change',()=>autoCalc(false)));
+    if(t.trk){const pth=decPoly(t.trk);makeMap(f.querySelector('#tmap'),{center:pth[0]}).then(mp=>{mp.setPath(pth);if(pth.length)mp.setCar(pth[pth.length-1]);setTimeout(()=>{mp.size();mp.fit(pth)},80)}).catch(()=>{const tm=f.querySelector('#tmap');if(tm)tm.remove()})}
+    f.addEventListener('change',calc);
+    f.querySelector('#pchips').addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c)return;f.purpose.value=c.dataset.p;
+      f.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===c))});
+    f.addEventListener('submit',e=>{e.preventDefault();if(!canEdit())return;const fd=new FormData(f);const err=f.querySelector('#ferr');
+      const tot=calc();const from=fd.get('from').trim(),to=fd.get('to').trim();
+      if(!fd.get('date'))return err.textContent='Pick a date.';
+      if(!from||!to)return err.textContent='Add both a starting point and a destination.';
+      if(!(tot>0))return err.textContent='Enter the distance. Tap “Check in Maps” to see the miles for this route.';
+      const ret=fd.get('ret')==='1';const os=num(fd.get('odoStart')),oe=num(fd.get('odoEnd'));
+      let ow=num(fd.get('oneWay'));if(os&&oe&&oe>os&&!ow)ow=r1((oe-os)/(ret?2:1));
+      const v=activeVeh();
+      const rec=Object.assign({},t,{date:fd.get('date'),from,to,ret,oneWay:r1(ow),miles:r1(tot),purpose:fd.get('purpose').trim(),cat:fd.get('cat')==='p'?'p':'b',
+        odoStart:os||'',odoEnd:oe||'',startT:fd.get('startT')||'',endT:fd.get('endT')||'',notes:fd.get('notes').trim(),
+        rate:isNew?num(P.settings.rate):num(t.rate??P.settings.rate),vid:isNew?(v?v.id:''):(t.vid||(v?v.id:'')),u:Date.now()});
+      if(isNew){rec.id=newId();rec.c=Date.now()}
+      delete rec.endLL;if(!t.gps)delete rec.gps;
+      if(fd.get('savePl')&&t.endLL&&!P.places.some(p=>p.name.toLowerCase()===to.toLowerCase()))P.places.push({name:to,addr:to,lat:t.endLL[0],lng:t.endLL[1]});
+      saveTrip(rec,isNew);if(fromGo){P.active=null;stopWatch();touch()}
+      closeSheet();renderAll();toast(isNew?'Trip saved · '+fmtMi(rec.miles)+' mi':'Changes saved');
+    });
+    learn();calc();
+  });
+}
+function saveTrip(rec,isNew){
+  const keys=new Set(['m'+mk(rec.date)]);rec.s=0;
+  const i=T.findIndex(x=>x.id===rec.id);
+  if(i>=0){keys.add('m'+mk(T[i].date));T[i]=rec}else T.push(rec);
+  if(rec.oneWay>0&&rec.from&&rec.to){P.routes[rk(rec.from,rec.to)]=rec.oneWay;keys.add('profile')}
+  touch([...keys]);
+}
+function delTrip(id){const i=T.findIndex(x=>x.id===id);if(i<0)return;const t=T[i];T.splice(i,1);touch(['m'+mk(t.date)]);closeSheet();renderAll();
+  toast('Trip deleted','Undo',()=>{T.push(t);touch(['m'+mk(t.date)]);renderAll()})}
+
+/* ---------- go / stop ---------- */
+function goStart(){const n=Date.now();
+  const hasGeo='geolocation' in navigator;
+  P.active={start:n,from:hasGeo?'':guessFrom(),fromAuto:hasGeo,odoStart:'',m:0,pts:[]};gpsState='wait';gpsErrMsg='';touch();
+  startWatch();renderAll();toast('Trip started – drive safe.')}
+function activeEdit(){const a=P.active;if(!a)return;
+  openSheet('<h2>Trip in progress</h2><form id="af"><label class="f">Starting point<input class="inp" name="from" list="pl" value="'+esc(a.from||'')+'"></label>'+
+  '<label class="f">Start odometer (optional)<input class="inp" name="odo" inputmode="decimal" value="'+esc(a.odoStart||'')+'"></label>'+
+  '<button class="btn pri wide" style="margin-top:14px">Save</button><button type="button" class="btn danger wide" style="margin-top:10px" data-act="discard">Cancel this trip</button></form>',b=>{
+    b.querySelector('#af').addEventListener('submit',e=>{e.preventDefault();const fd=new FormData(e.target);a.from=fd.get('from').trim();a.fromAuto=false;a.odoStart=num(fd.get('odo'))||'';touch();closeSheet();updateLive()})})}
+function stopAsk(){const a=P.active;if(!a)return;
+  openSheet('<h2>Is your trip complete?</h2><p class="muted">You’ve driven <b>'+fmtMi((a.m||0)*M2MI)+' mi</b> in <b>'+elapsed(Date.now()-a.start)+'</b> since leaving <b>'+esc(a.from||'your start point')+'</b>.</p>'+
+  '<button class="btn pri wide" data-act="stopYes">Yes, trip complete</button><button class="btn wide" style="margin-top:10px" data-act="close">No, keep driving</button>'+
+  '<button class="btn danger wide" style="margin-top:10px" data-act="discard">Discard this trip</button>')}
+function stopYes(){const a=P.active;if(!a)return;stopWatch();const s0=new Date(a.start),e=new Date();
+  const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());const mi=r1((a.m||0)*M2MI);
+  const pts=(a.pts||[]).map(x=>[x[0],x[1]]);const end=a.last?[a.last[0],a.last[1]]:null;
+  const t={date:ymd(s0),from:a.from||guessFrom(),to:'',ret:false,oneWay:mi>0?mi:'',purpose:'',cat:'b',odoStart:a.odoStart||'',odoEnd:'',startT:hm(s0),endT:hm(e),notes:'',
+    gps:mi>0,trk:pts.length>1?encPoly(thin(pts,400)):'',endLL:end};
+  openTrip(t,true,true);
+  if(end){revGeo(end[0],end[1]).then(n=>{const f=document.querySelector('#tf');if(f&&n&&!f.to.value.trim()){f.to.value=n;f.to.dispatchEvent(new Event('input',{bubbles:true}))}})}}
+
+/* ---------- reports ---------- */
+function rSel(){return {m:+$('#rMonth').value,y:+$('#rYear').value}}
+function renderReports(){
+  fillSel($('#rMonth'),$('#rYear'),false);
+  if(!$('#rMonth').dataset.init){const d=new Date();$('#rMonth').value=d.getMonth()+1;$('#rYear').value=d.getFullYear();$('#rMonth').dataset.init=1}
+  const {m,y}=rSel();const a=inMonth(y,m);const k=y+'-'+pad(m);const ex=P.exported[k];
+  const pers=a.filter(t=>t.cat==='p').reduce((s,t)=>s+num(t.miles),0);
+  const email=P.settings.email;
+  $('#rCard').innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">'+MON[m-1]+' '+y+'</h3>'+
+   (ex?'<span class="status done">Sent '+esc(new Date(ex).toLocaleDateString(undefined,{month:'short',day:'numeric'}))+'</span>':'<span class="status">Not sent yet</span>')+'</div>'+
+   '<div class="grid2" style="margin-top:12px"><div class="box"><div class="muted small">Business miles</div><div class="big">'+fmtMi(sumB(a))+'</div></div>'+
+   '<div class="box"><div class="muted small">Reimbursable</div><div class="big">'+money(sumAmt(a))+'</div></div></div>'+
+   '<div class="kv"><span class="muted">Trips</span><span>'+a.length+'</span></div><div class="kv"><span class="muted">Personal miles</span><span>'+fmtMi(pers)+'</span></div>'+
+   '<div class="kv"><span class="muted">Vehicle</span><span>'+esc(vehName(activeVeh()))+'</span></div>'+
+   '<div class="btns"><button class="btn pri" data-act="pdf">'+ICON.pdf+' PDF report</button><button class="btn" data-act="csv">'+ICON.dl+' Spreadsheet</button></div>'+
+   '<button class="btn pri wide" style="margin-top:10px" data-act="email">'+ICON.mail+' Email report'+(email?' to '+esc(email):'')+'</button>'+
+   '<div class="note">Email report opens your phone’s share menu with the PDF and spreadsheet already attached – pick Mail or Outlook.'+(email?' Type or paste '+esc(email)+' as the recipient.':' Add your manager’s email in Settings so it’s in the message.')+'</div>'+
+   '<button class="btn wide" style="margin-top:12px" data-act="markSent">'+(ex?'Mark as not sent':'Mark as sent')+'</button>';
+  const dd=new Date();const day=P.settings.remindDay||1;
+  $('#remCard').innerHTML='<h3>Monthly reminder</h3><p class="small" style="margin:0 0 8px">On day <b>'+day+'</b> of each month, a banner on the Drive screen tells you if last month’s log hasn’t been sent. To get a reminder on your phone as well, add a repeating calendar event:</p>'+
+   '<a class="btn wide" href="'+esc(gcalUrl())+'" target="_blank" rel="noopener">Add to Google Calendar</a>'+
+   '<details class="more"><summary>Using the iPhone Calendar app?</summary><ol class="steps small"><li>Open <b>Calendar</b> and tap <b>+</b>.</li><li>Title: <i>Export mileage log</i>. Pick day '+day+' of next month at 9:00 AM.</li><li>Set <b>Repeat</b> to <b>Every Month</b> and <b>Alert</b> to <b>At time of event</b>.</li></ol></details>';
+  const yt=T.filter(t=>t.date.slice(0,4)===String(y));
+  const rows=[];for(let i=1;i<=12;i++){const mm=yt.filter(t=>mk(t.date)===y+'-'+pad(i));if(mm.length)rows.push('<div class="kv"><span>'+MON[i-1]+(P.exported[y+'-'+pad(i)]?' <span class="tag">Sent</span>':'')+'</span><span>'+fmtMi(sumB(mm))+' mi · '+money(sumAmt(mm))+'</span></div>')}
+  $('#ytdCard').innerHTML='<h3>'+y+' so far</h3><div class="grid2"><div class="box"><div class="muted small">Business miles</div><div class="big">'+fmtMi(sumB(yt))+'</div></div><div class="box"><div class="muted small">Reimbursable</div><div class="big">'+money(sumAmt(yt))+'</div></div></div>'+(rows.join('')||'<p class="muted small">No trips logged in '+y+'.</p>');
+}
+['#rMonth','#rYear'].forEach(s=>$(s).addEventListener('change',renderReports));
+function mailHref(y,m){const a=inMonth(y,m);const s=P.settings;
+    const mp=mailParts(y,m);
+  return 'mailto:'+encodeURIComponent(s.email||'').replace(/%40/g,'@')+'?subject='+encodeURIComponent(mp.subj)+'&body='+encodeURIComponent(mp.body)}
+function gcalUrl(){const d=new Date();const day=Math.min(28,P.settings.remindDay||1);let n=new Date(d.getFullYear(),d.getMonth(),day,9,0);if(n<=d)n=new Date(d.getFullYear(),d.getMonth()+1,day,9,0);
+  const f=x=>x.getFullYear()+pad(x.getMonth()+1)+pad(x.getDate())+'T'+pad(x.getHours())+pad(x.getMinutes())+'00';const e=new Date(n.getTime()+15*60000);
+  let tz='';try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(_){}
+  return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent('Export & email mileage log')+'&details='+encodeURIComponent('Open the Mileage app → Reports → save last month’s PDF and spreadsheet, then email them.')+'&dates='+f(n)+'/'+f(e)+(tz?'&ctz='+encodeURIComponent(tz):'')+'&recur='+encodeURIComponent('RRULE:FREQ=MONTHLY;BYMONTHDAY='+day)}
+
+const isMobile=()=>/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+async function saveFile(file){
+  if(isMobile()&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:file.name});return true}catch(e){if(e&&e.name==='AbortError')return false}}
+  const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);toast('Saved '+file.name);return true}
+function mailParts(y,m){const a=inMonth(y,m);const s=P.settings;
+  return {subj:'Mileage log – '+MON[m-1]+' '+y+(s.name?' – '+s.name:''),
+    body:'Hi,\n\nAttached is my business mileage log for '+MON[m-1]+' '+y+'.\n\nBusiness miles: '+fmtMi(sumB(a))+'\nTrips: '+a.length+'\nRate: '+rateFmt(num(s.rate))+' per mile\nReimbursement: '+money(sumAmt(a))+'\nVehicle: '+vehName(activeVeh())+'\n\nThanks,\n'+(s.name||'')}}
+function emailReport(){const {m,y}=rSel();if(!inMonth(y,m).length)return toast('No trips in '+MON[m-1]+' '+y+'.');
+  if(!window.jspdf)return toast('One moment – the PDF tool is still loading. Try again.');
+  const pdf=doPdf(true),csv=doCsv(true);if(!pdf||!csv)return;const mp=mailParts(y,m);
+  if(isMobile()&&navigator.canShare&&navigator.canShare({files:[pdf,csv]})){
+    navigator.share({files:[pdf,csv],title:mp.subj,text:mp.body}).then(()=>askMarkSent(y,m)).catch(e=>{if(!e||e.name!=='AbortError')toast('Couldn’t open the share sheet.')});return}
+  saveFile(pdf);setTimeout(()=>{saveFile(csv);setTimeout(()=>{location.href=mailHref(y,m)},600)},400);
+  toast('Saved both files – attach them to the email that opens.')}
+function askMarkSent(y,m){const k=y+'-'+pad(m);if(P.exported[k])return;toast('Sent it?','Mark as sent',()=>{P.exported[k]=new Date().toISOString();touch();renderAll()})}
+const csvCell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+function doCsv(ret){const {m,y}=rSel();const a=inMonth(y,m).sort((p,q)=>(p.date+(p.startT||'')).localeCompare(q.date+(q.startT||'')));
+  if(!a.length)return toast('No trips in '+MON[m-1]+' '+y+'.');
+  const vm=id=>P.vehicles.find(v=>v.id===id);
+  const head=['Date','Start time','End time','From','To','Trip type','One-way miles','Total miles','Purpose','Category','Odometer start','Odometer end','Vehicle','VIN','Rate per mile','Amount','Notes'];
+  const rows=a.map(t=>{const v=vm(t.vid);return [t.date,t.startT,t.endT,t.from,t.to,t.ret?'Return':'One way',t.oneWay,t.miles,t.purpose,t.cat==='p'?'Personal':'Business',t.odoStart,t.odoEnd,vehName(v),v?v.vin:'',num(t.rate).toFixed(3),tripAmt(t).toFixed(2),t.notes]});
+  rows.push([]);rows.push(['Total','','','','','','',r1(sumB(a)),'Business miles','','','','','','',sumAmt(a).toFixed(2),'']);
+  const csv='﻿'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
+  const f=new File([csv],'Mileage '+y+'-'+pad(m)+'.csv',{type:'text/csv'});if(ret)return f;saveFile(f);}
+const pt=s=>String(s??'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/[^\x20-\x7E\xA0-\xFF]/g,'');
+function doPdf(ret){const {m,y}=rSel();const a=inMonth(y,m).sort((p,q)=>(p.date+(p.startT||'')).localeCompare(q.date+(q.startT||'')));
+  if(!a.length)return toast('No trips in '+MON[m-1]+' '+y+'.');
+  if(!window.jspdf)return toast('One moment – the PDF tool is still loading. Try again.');
+  const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});const W=612,H=792,M=40;
+  const s=P.settings,v=activeVeh();const vs=[...new Set(a.map(t=>t.vid))].map(id=>P.vehicles.find(x=>x.id===id)).filter(Boolean);const vv=vs.length?vs:(v?[v]:[]);
+  const hx=accent();const blue=[1,3,5].map(i=>parseInt(hx.slice(i,i+2),16));const tint=blue.map(c=>Math.round(c+(255-c)*.9));
+  const lg=safeImg((P.brand||{}).logo);
+  if(lg){const bw0=+P.brand.w||300,bh0=+P.brand.h||100;const sc=Math.min(190/bw0,52/bh0);const lw=bw0*sc,lh=bh0*sc;
+    try{doc.addImage(lg,lg.startsWith('data:image/png')?'PNG':'JPEG',M,22+(52-lh)/2,lw,lh)}catch(e){}
+    doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(20);doc.text('Business Mileage Log',W-M,44,{align:'right'});
+    doc.setFont('helvetica','normal');doc.setFontSize(11);doc.setTextColor(90);doc.text(MON[m-1]+' '+y+'  |  Generated '+new Date().toLocaleDateString(),W-M,64,{align:'right'});
+    doc.setFillColor(...blue);doc.rect(0,86,W,4,'F');}
+  else{doc.setFillColor(...blue);doc.rect(0,0,W,86,'F');
+  doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(22);doc.text('Business Mileage Log',M,44);
+  doc.setFont('helvetica','normal');doc.setFontSize(12);doc.text(MON[m-1]+' '+y,M,66);
+  doc.setFontSize(10);doc.text('Generated '+new Date().toLocaleDateString(),W-M,66,{align:'right'});}
+  doc.setTextColor(20);let yy=112;
+  const info=[['Driver',s.name],['Company',s.company],['Employee ID',s.empId],['Rate',rateFmt(num(s.rate))+' per mile']];
+  vv.forEach((x,i)=>{info.push([vv.length>1?'Vehicle '+(i+1):'Vehicle',vehName(x)]);if(x.vin)info.push(['VIN',x.vin]);if(x.plate)info.push(['Plate',x.plate])});
+  doc.setFontSize(10);
+  info.filter(r=>r[1]).forEach((r,i)=>{const cx=i%2?W/2+10:M,cy=yy+Math.floor(i/2)*16;doc.setFont('helvetica','bold');doc.text(pt(r[0])+':',cx,cy);doc.setFont('helvetica','normal');doc.text(pt(r[1]),cx+72,cy)});
+  yy+=Math.ceil(info.filter(r=>r[1]).length/2)*16+10;
+  const boxes=[['Business miles',fmtMi(sumB(a))],['Trips',String(a.length)],['Reimbursement',money(sumAmt(a))]];const bw=(W-2*M-20)/3;
+  boxes.forEach((b,i)=>{const bx=M+i*(bw+10);doc.setFillColor(...tint);doc.roundedRect(bx,yy,bw,50,6,6,'F');doc.setFontSize(9);doc.setTextColor(90);doc.text(b[0],bx+10,yy+17);doc.setFontSize(18);doc.setTextColor(20);doc.setFont('helvetica','bold');doc.text(pt(b[1]),bx+10,yy+39);doc.setFont('helvetica','normal')});
+  yy+=70;
+  const cols=[{h:'Date',w:46},{h:'From / To',w:160},{h:'Purpose',w:104},{h:'Type',w:54},{h:'Odometer',w:66},{h:'Miles',w:44,r:1},{h:'Amount',w:58,r:1}];
+  const tw=W-2*M;const used=cols.reduce((s,c)=>s+c.w,0);cols[cols.length-1].w+=tw-used;
+  const header=()=>{doc.setFillColor(...blue);doc.rect(M,yy,tw,20,'F');doc.setTextColor(255);doc.setFontSize(9);doc.setFont('helvetica','bold');let x=M;cols.forEach(c=>{doc.text(c.h,c.r?x+c.w-6:x+6,yy+13,c.r?{align:'right'}:undefined);x+=c.w});doc.setFont('helvetica','normal');doc.setTextColor(20);yy+=20};
+  header();doc.setFontSize(9);
+  a.forEach((t,i)=>{const cells=[parseD(t.date).toLocaleDateString(undefined,{month:'short',day:'numeric'}),pt(t.from)+' to '+pt(t.to)+(t.ret?' (return)':''),pt(t.purpose||'-'),t.cat==='p'?'Personal':'Business',t.odoStart&&t.odoEnd?t.odoStart+'-'+t.odoEnd:'-',fmtMi(num(t.miles)),t.cat==='p'?'-':money(tripAmt(t))];
+    const lines=cells.map((c,j)=>doc.splitTextToSize(String(c),cols[j].w-12));const rh=Math.max(...lines.map(l=>l.length))*11+8;
+    if(yy+rh>H-120){doc.addPage();yy=M;header();doc.setFontSize(9)}
+    if(i%2){doc.setFillColor(246,247,250);doc.rect(M,yy,tw,rh,'F')}
+    let x=M;lines.forEach((l,j)=>{const c=cols[j];doc.text(l,c.r?x+c.w-6:x+6,yy+13,c.r?{align:'right'}:undefined);x+=c.w});yy+=rh});
+  doc.setDrawColor(...blue);doc.setLineWidth(1);doc.line(M,yy,W-M,yy);yy+=16;doc.setFont('helvetica','bold');doc.setFontSize(10);
+  doc.text('Total business miles: '+fmtMi(sumB(a)),M,yy);doc.text('Total reimbursement: '+money(sumAmt(a)),W-M,yy,{align:'right'});doc.setFont('helvetica','normal');
+  if(yy+90>H-30){doc.addPage();yy=M}
+  yy+=60;doc.setDrawColor(120);doc.setLineWidth(.5);doc.line(M,yy,M+220,yy);doc.line(W-M-220,yy,W-M,yy);doc.setFontSize(9);doc.setTextColor(90);
+  doc.text('Driver signature / date',M,yy+12);doc.text('Approved by / date',W-M-220,yy+12);
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(130);doc.text('Page '+i+' of '+n,W-M,H-20,{align:'right'});doc.text(pt((s.name?s.name+' · ':'')+'Mileage log '+MON[m-1]+' '+y),M,H-20)}
+  const blob=doc.output('blob');
+  const f=new File([blob],'Mileage '+y+'-'+pad(m)+'.pdf',{type:'application/pdf'});if(ret)return f;saveFile(f);}
+
+/* ---------- settings ---------- */
+function renderSettings(){
+  renderLook();renderBrand();
+  const v=activeVeh();const old=P.vehicles.filter(x=>!x.active);
+  const cnt=id=>T.filter(t=>t.vid===id).length;
+  $('#vehCard').innerHTML='<h3>Company vehicle</h3>'+(v?
+    '<div class="kv"><span class="muted">Vehicle</span><span>'+esc(vehName(v))+'</span></div>'+(v.vin?'<div class="kv"><span class="muted">VIN</span><span>'+esc(v.vin)+'</span></div>':'')+(v.plate?'<div class="kv"><span class="muted">Plate</span><span>'+esc(v.plate)+'</span></div>':'')+
+    '<div class="kv"><span class="muted">Trips logged</span><span>'+cnt(v.id)+'</span></div><div class="btns"><button class="btn" data-act="vehEdit">Edit details</button><button class="btn pri" data-act="vehEdit" data-new="1">New company car</button></div>'
+    :'<p class="muted small">No vehicle yet. Add the car your company gave you.</p><button class="btn pri wide" data-act="vehEdit" data-new="1">Add vehicle</button>')+
+    (old.length?'<details class="more"><summary>Previous vehicles ('+old.length+')</summary>'+old.map(o=>'<div class="item"><div><b>'+esc(vehName(o))+'</b><div class="muted small">'+(o.vin?'VIN '+esc(o.vin)+' · ':'')+cnt(o.id)+' trips</div></div><button class="btn sm" data-act="vehActivate" data-id="'+esc(o.id)+'">Use again</button></div>').join('')+'</details>':'');
+  const s=P.settings;
+  $('#rateCard').innerHTML='<h3>Reimbursement rate</h3><div class="row2"><label class="f">Rate per mile<input class="inp" data-k="rate" inputmode="decimal" value="'+esc(s.rate)+'"></label><label class="f">Currency<select class="inp" data-k="currency"><option'+(s.currency==='USD'?' selected':'')+'>USD</option><option'+(s.currency==='CAD'?' selected':'')+'>CAD</option></select></label></div>'+
+    '<div class="note">The IRS business rate is 76¢ per mile for July 1 – Dec 31, 2026 (72.5¢ before that). Use whatever rate your company pays. A new rate applies to new trips only; trips already logged keep their rate.</div>';
+  $('#profCard').innerHTML='<h3>Your details for reports</h3>'+
+    '<label class="f">Your name<input class="inp" data-k="name" autocomplete="name" value="'+esc(s.name)+'"></label>'+
+    '<div class="row2"><label class="f">Company<input class="inp" data-k="company" value="'+esc(s.company)+'"></label><label class="f">Employee ID<input class="inp" data-k="empId" value="'+esc(s.empId)+'"></label></div>'+
+    '<label class="f">Send reports to (email)<input class="inp" data-k="email" type="email" inputmode="email" placeholder="manager@company.com" value="'+esc(s.email)+'"></label>'+
+    '<label class="f">Reminder day each month<select class="inp" data-k="remindDay">'+Array.from({length:28},(_,i)=>'<option value="'+(i+1)+'"'+((s.remindDay||1)===i+1?' selected':'')+'>Day '+(i+1)+'</option>').join('')+'</select></label>';
+  $('#placeCard').innerHTML='<h3>Saved places</h3><p class="muted small" style="margin:0 0 6px">Saved places show up as suggestions when you log a trip. Their full address is sent to Google Maps.</p>'+
+    (P.places.map((p,i)=>'<div class="item"><span class="ib">'+ICON.map+'</span><div><b>'+esc(p.name)+'</b><div class="muted small">'+esc(p.addr||'')+'</div></div><button class="ib" data-act="placeDel" data-i="'+i+'" aria-label="Delete '+esc(p.name)+'">'+ICON.trash+'</button></div>').join('')||'')+
+    '<form id="placeF"><div class="row2"><label class="f">Name<input class="inp" name="n" placeholder="Office"></label><label class="f">Address<input class="inp" name="a" placeholder="100 King St W, Toronto"></label></div><button class="btn wide" style="margin-top:10px">Add place</button></form>';
+  $('#purpCard').innerHTML='<h3>Quick purposes</h3><label class="f">One per line<textarea class="inp" id="purpT" rows="6">'+esc(P.purposes.join('\n'))+'</textarea></label>';
+  const lb=P.lastBackup?new Date(P.lastBackup).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'Never';
+  $('#dataCard').innerHTML='<h3>Your data</h3><div class="kv"><span class="muted">Stored</span><span>On this device</span></div><div class="kv"><span class="muted">Trips</span><span>'+T.length+'</span></div><div class="kv"><span class="muted">Last backup</span><span>'+esc(lb)+'</span></div>'+
+    '<div class="btns"><button class="btn" data-act="backup">'+ICON.dl+' Backup</button><button class="btn" data-act="restore">Restore</button></div><div class="note">Trips live only on this phone. Make a backup each month (save it to Files, Drive or email it to yourself) so a lost or replaced phone doesn’t lose your log. Restore also moves trips from another phone, or from the old Claude version of Mileage.</div>';
+  const standalone=window.matchMedia&&matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  $('#installCard').innerHTML='<h3>Home screen app</h3>'+(standalone?'<p class="small" style="margin:0">Mileage is installed on this device. It opens full screen and works without signal.</p>':
+    (deferredPrompt?'<button class="btn pri wide" data-act="install">Install Mileage</button>':'')+
+    '<p class="small" style="margin:10px 0 2px"><b>iPhone or iPad (Safari)</b></p><ol class="steps small"><li>Tap the <b>Share</b> button.</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>'+
+    '<p class="small" style="margin:10px 0 2px"><b>Android (Chrome)</b></p><ol class="steps small"><li>Tap the <b>⋮</b> menu.</li><li>Choose <b>Install app</b> or <b>Add to Home screen</b>.</li></ol>');
+  const k=gKey();
+  $('#mapCard').innerHTML='<h3>Maps &amp; GPS</h3><div class="kv"><span class="muted">Live map</span><span>'+(k?'Google Maps':'OpenStreetMap')+'</span></div><div class="kv"><span class="muted">Distance lookup</span><span>OpenStreetMap routing</span></div>'+
+    '<details class="more"><summary>Google Maps key</summary><label class="f">API key (optional)<input class="inp" data-k="gkey" autocomplete="off" spellcheck="false" placeholder="'+(CFG.googleMapsKey?'Using the app’s built-in key':'AIza…')+'" value="'+esc(P.settings.gkey||'')+'"></label><div class="note">Leave empty to use '+(CFG.googleMapsKey?'the built-in key':'OpenStreetMap')+'. A key needs the Maps JavaScript API turned on.</div></details>'+
+    '<div class="note">When you tap GO, your phone asks to share your location with Mileage. Allow it “While using the app”. Location is used only on your phone to measure the trip.</div>';
+}
+let deferredPrompt=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;if(cur==='settings')renderSettings()});
+const safeImg=u=>typeof u==='string'&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(u)?u:'';
+const accent=()=>/^#[0-9a-fA-F]{6}$/.test((P.brand||{}).color||'')?P.brand.color:'#1f4fd1';
+function renderBrand(){if(!P.brand||typeof P.brand!=='object')P.brand={};const lg=safeImg(P.brand.logo);
+  $('#brandCard').innerHTML='<h3>Report branding</h3><p class="muted small" style="margin:0">Your company logo and colour go on the PDF report. Save the logo image to your phone (for example from the company intranet or an email signature), then upload it here.</p>'+
+   '<div class="logoPrev">'+(lg?'<img id="logoImg" alt="Company logo">':'<span class="muted small">No logo yet</span>')+'</div>'+
+   '<div class="btns"><button class="btn" data-act="logoPick">'+(lg?'Replace logo':'Upload logo')+'</button>'+(lg?'<button class="btn danger" data-act="logoDel">Remove</button>':'<span></span>')+'</div>'+
+   '<label class="f" for="brandColor">Report colour</label><div class="dist"><input type="color" class="colorIn" id="brandColor" value="'+accent()+'"><input class="inp" id="brandHex" value="'+accent()+'" maxlength="7" aria-label="Report colour hex code"></div><div class="note">Used for the PDF header line and table. Type your company\u2019s brand colour hex code if you know it.</div>';
+  if(lg)$('#logoImg').src=lg}
+function setColor(v){v=String(v).trim();if(!/^#[0-9a-fA-F]{6}$/.test(v))return toast('Use a colour code like #1f4fd1');if(!canEdit())return;P.brand=P.brand||{};P.brand.color=v.toLowerCase();touch(['profile']);renderBrand();toast('Saved')}
+document.addEventListener('change',e=>{if(e.target.id==='brandColor'||e.target.id==='brandHex')setColor(e.target.value)});
+$('#logoFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const url=URL.createObjectURL(f);const img=new Image();await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
+    const sc=Math.min(1,600/img.naturalWidth,240/img.naturalHeight);const w=Math.max(1,Math.round(img.naturalWidth*sc)),h=Math.max(1,Math.round(img.naturalHeight*sc));
+    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(img,0,0,w,h);URL.revokeObjectURL(url);
+    let d=c.toDataURL('image/png');if(d.length>150000){x.globalCompositeOperation='destination-over';x.fillStyle='#fff';x.fillRect(0,0,w,h);d=c.toDataURL('image/jpeg',.9)}
+    P.brand=P.brand||{};P.brand.logo=d;P.brand.w=w;P.brand.h=h;touch(['profile']);renderBrand();toast('Logo saved – it will appear on your PDF reports')
+  }catch(err){toast('That image couldn’t be read. Try a PNG or JPEG.')}});
+function setK(k,val){const s=P.settings;if(k==='gkey'){s.gkey=String(val).trim();gFail=false;touch();renderSettings();return}if(k==='rate'){const n=num(val);if(!(n>=0&&n<20))return toast('Enter a rate like 0.76');s.rate=n}else if(k==='remindDay')s.remindDay=+val;else s[k]=String(val).trim();touch(['profile']);renderVeh();}
+document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k){if(!canEdit())return;setK(k,e.target.value);toast('Saved')}
+  if(e.target.id==='purpT'){if(!canEdit())return;P.purposes=e.target.value.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,30);touch(['profile']);toast('Saved')}});
+document.addEventListener('submit',e=>{if(e.target.id==='placeF'){e.preventDefault();if(!canEdit())return;const fd=new FormData(e.target);const n=fd.get('n').trim(),a=fd.get('a').trim();
+  if(!n)return toast('Give the place a name.');const pl={name:n,addr:a};P.places.push(pl);touch();renderSettings();renderPl();toast('Place saved');
+  if(a)getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(a)).then(j=>{if(j&&j[0]){pl.lat=+j[0].lat;pl.lng=+j[0].lon;touch()}}).catch(()=>{})}});
+function vehForm(isNew){const v=isNew?{}:(activeVeh()||{});
+  openSheet('<h2>'+(isNew?(activeVeh()?'New company car':'Add your vehicle'):'Vehicle details')+'</h2>'+(isNew&&activeVeh()?'<p class="muted small">Your current car moves to Previous vehicles. Trips you already logged stay linked to it.</p>':'')+
+  '<form id="vf"><div class="row2"><label class="f">Make<input class="inp" name="make" placeholder="Toyota" value="'+esc(v.make||'')+'"></label><label class="f">Model<input class="inp" name="model" placeholder="RAV4" value="'+esc(v.model||'')+'"></label></div>'+
+  '<div class="row2"><label class="f">Year<input class="inp" name="year" inputmode="numeric" placeholder="2026" value="'+esc(v.year||'')+'"></label><label class="f">Plate (optional)<input class="inp" name="plate" value="'+esc(v.plate||'')+'"></label></div>'+
+  '<label class="f">VIN (optional)<input class="inp" name="vin" maxlength="17" autocapitalize="characters" value="'+esc(v.vin||'')+'"></label><div class="err" id="verr"></div>'+
+  '<button class="btn pri wide" style="margin-top:14px">Save vehicle</button></form>',b=>{
+    b.querySelector('#vf').addEventListener('submit',e=>{e.preventDefault();if(!canEdit())return;const fd=new FormData(e.target);const o={};['make','model','year','plate','vin'].forEach(k=>o[k]=String(fd.get(k)||'').trim());o.vin=o.vin.toUpperCase();
+      if(!o.make&&!o.model)return b.querySelector('#verr').textContent='Add at least the make or model.';
+      if(o.year&&!/^(19|20)\d\d$/.test(o.year))return b.querySelector('#verr').textContent='Year should look like 2026.';
+      if(isNew||!activeVeh()){P.vehicles.forEach(x=>x.active=false);P.vehicles.push(Object.assign({id:newId(),active:true,added:today()},o))}else Object.assign(activeVeh(),o);
+      touch(['profile']);closeSheet();renderAll();toast('Vehicle saved')})})}
+function renderVeh(){$('#vehTxt').textContent=vehName(activeVeh())}
+function renderPl(){$('#pl').innerHTML=P.places.map(p=>'<option value="'+esc(p.name)+'">'+esc(p.addr||'')+'</option>').join('')}
+
+async function backup(){const ok=await saveFile(new File([JSON.stringify({app:'mileage',v:1,P,T:T.map(t=>{const c=Object.assign({},t);delete c.s;return c})})],'Mileage backup '+today()+'.json',{type:'application/json'}));if(ok){P.lastBackup=Date.now();touch();renderSettings()}}
+$('#restoreFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());if(!j||j.app!=='mileage'||!Array.isArray(j.T))throw 0;
+    const trips=j.T.filter(t=>t&&typeof t.id==='string'&&/^\d{4}-\d\d-\d\d$/.test(t.date));
+    openSheet('<h2>Restore backup?</h2><p>This replaces everything with the backup: <b>'+trips.length+'</b> trips and your settings.</p><button class="btn pri wide" id="rsYes">Replace my data</button><button class="btn wide" style="margin-top:10px" data-act="close">Cancel</button>',b=>{
+      b.querySelector('#rsYes').addEventListener('click',()=>{const keys=new Set(['profile']);T.forEach(t=>keys.add('m'+mk(t.date)));P=normP(j.P);T=trips.map(t=>Object.assign(t,{s:0}));T.forEach(t=>keys.add('m'+mk(t.date)));touch([...keys]);closeSheet();renderAll();toast('Backup restored')})})
+  }catch(err){toast('That file isn’t a Mileage backup.')}});
+
+/* ---------- navigation & actions ---------- */
+let cur='home';
+function show(tab){cur=tab;$$('.view').forEach(v=>v.hidden=v.id!=='v-'+tab);$$('.tab[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));window.scrollTo(0,0);renderCur()}
+function renderCur(){if(cur==='home')renderHome();else if(cur==='trips')renderTrips();else if(cur==='reports')renderReports();else renderSettings()}
+function renderAll(){renderVeh();renderPl();renderCur()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
+  if(a==='tab')show(b.dataset.tab);
+  else if(a==='close')closeSheet();
+  else if(a==='new'){if(!canEdit())return;openTrip({date:today(),from:guessFrom(),to:'',ret:false,oneWay:'',purpose:'',cat:'b'},true)}
+  else if(a==='edit'){const t=T.find(x=>x.id===b.dataset.id);if(t)openTrip(Object.assign({},t),false)}
+  else if(a==='del'){if(canEdit())delTrip(b.dataset.id)}
+  else if(a==='dup'){const t=T.find(x=>x.id===b.dataset.id);if(t){closeSheet();setTimeout(()=>openTrip(Object.assign({},t,{id:undefined,date:today(),odoStart:'',odoEnd:'',startT:'',endT:''}),true),120)}}
+  else if(a==='go')goStart();
+  else if(a==='stop')stopAsk();
+  else if(a==='stopYes')stopYes();
+  else if(a==='activeEdit')activeEdit();
+  else if(a==='discard'){if(!canEdit())return;P.active=null;stopWatch();touch(['profile']);closeSheet();renderAll();toast('Trip discarded')}
+  else if(a==='goReport'){$('#rMonth').dataset.init=1;show('reports');$('#rYear').value=b.dataset.y;$('#rMonth').value=b.dataset.m;renderReports()}
+  else if(a==='pdf')doPdf();
+  else if(a==='email')emailReport();
+  else if(a==='recenter'){follow=true;updateLive();if(lastFix&&liveMap)liveMap.pan(lastFix.ll)}
+  else if(a==='install'){if(deferredPrompt){deferredPrompt.prompt();deferredPrompt=null;renderSettings()}}
+  else if(a==='csv')doCsv();
+  else if(a==='markSent'){if(!canEdit())return;const {m,y}=rSel();const k=y+'-'+pad(m);if(P.exported[k])delete P.exported[k];else P.exported[k]=new Date().toISOString();touch(['profile']);renderReports()}
+  else if(a==='vehEdit')vehForm(!!b.dataset.new);
+  else if(a==='vehActivate'){if(!canEdit())return;P.vehicles.forEach(x=>x.active=x.id===b.dataset.id);touch(['profile']);renderAll();toast('Vehicle switched')}
+  else if(a==='placeDel'){if(!canEdit())return;const i=+b.dataset.i;const p=P.places.splice(i,1)[0];touch(['profile']);renderSettings();renderPl();toast('Place removed','Undo',()=>{P.places.splice(i,0,p);touch(['profile']);renderSettings();renderPl()})}
+  else if(a==='backup')backup();
+  else if(a==='theme')setTheme(effTheme()==='dark'?'light':'dark');
+  else if(a==='logoPick'){if(canEdit())$('#logoFile').click()}
+  else if(a==='logoDel'){if(!canEdit())return;delete P.brand.logo;touch(['profile']);renderSettings();toast('Logo removed')}
+  else if(a==='restore'){if(canEdit())$('#restoreFile').click()}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+window.addEventListener('resize',()=>{if(cur==='home'&&lastOdo!==null)renderOdo(lastOdo)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready)renderCur()});
+/* ---------- theme ---------- */
+const TK='mileage.theme';const root=document.documentElement;const hostTheme=root.getAttribute('data-theme');
+let themePref='system';try{themePref=localStorage.getItem(TK)||'system'}catch(e){}
+const mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
+let hostNow=hostTheme;
+const effTheme=()=>themePref!=='system'?themePref:(hostNow==='dark'||hostNow==='light'?hostNow:(mq&&mq.matches?'dark':'light'));
+const wantTheme=()=>themePref==='system'?(hostNow||null):themePref;
+function applyTheme(){const w=wantTheme(),cur0=root.getAttribute('data-theme');
+  if(w){if(cur0!==w)root.setAttribute('data-theme',w)}else if(cur0!==null)root.removeAttribute('data-theme');const dark=effTheme()==='dark';const b=$('#thmBtn');b.innerHTML=dark?ICON.sun:ICON.moon;b.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=dark?'#0d1016':'#1f4fd1';
+  if(cur==='settings')renderLook()}
+new MutationObserver(()=>{const v=root.getAttribute('data-theme');if(v===wantTheme())return;hostNow=v;applyTheme()}).observe(root,{attributes:true,attributeFilter:['data-theme']});
+if(mq&&mq.addEventListener)mq.addEventListener('change',()=>{if(themePref==='system')applyTheme()});
+function setTheme(p){themePref=p;try{localStorage.setItem(TK,p)}catch(e){}applyTheme()}
+function renderLook(){const el=$('#lookCard');if(!el)return;
+  el.innerHTML='<h3>Appearance</h3><div class="seg" role="radiogroup" aria-label="Theme">'+[['light','Light'],['dark','Dark'],['system','Match phone']].map(([v,l])=>'<input type="radio" name="thm" id="th-'+v+'" value="'+v+'"'+(themePref===v?' checked':'')+'><label for="th-'+v+'">'+l+'</label>').join('')+'</div><div class="note">You can also tap the sun/moon button at the top. This choice is saved on each device separately.</div>'}
+document.addEventListener('change',e=>{if(e.target.name==='thm')setTheme(e.target.value)});
+applyTheme();
+init();
+}
+</script>
+</body>
+</html>
